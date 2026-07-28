@@ -24,3 +24,37 @@
   custom CUDA kernels, `torch.fft`/complex, `sort`/top-k over long sequences.
 - **Size → instance:** single NeuronCore for <~1B; `trn2.48xlarge` + tensor/sequence sharding for 40B+.
 - **Two-stage models** (bacformer: ESM-2 embed → genome transformer): port/validate each stage separately.
+
+## How to actually MEASURE a precision/parity change
+
+Two metrics that look reasonable will mislead you on a deep residual+LayerNorm
+model. Measured on a 72-block genomic CNN (~132M params):
+
+- **Elementwise relative error is unusable.** `|a-b| / |a|` exceeds 1e3 at
+  points where cosine is still 0.9999, because post-LayerNorm activations sit
+  near zero and the denominator collapses. Compare against the tensor's own
+  SCALE instead: `max|a-b| / max|reference|`.
+- **Loss-trajectory agreement cannot be a gate.** Perturbing initial weights by
+  a relative 1e-6 — roughly 4000× finer than bf16's precision — already makes
+  20-step loss curves diverge ~2%. Training is chaotic, so any perturbation
+  separates the curves and a "loss curves match within X%" bar is unmeetable
+  regardless of whether the device is correct. Compare **gradients** (they
+  don't compound across steps) or final weights instead.
+
+A gate that works: `cosine >= 0.99` **AND** `max|a-b| / max|reference| <= 1e-2`.
+Both are needed — cosine is invariant to a uniform rescale (a 5%-scaled tensor
+still scores exactly 1.000000), and the magnitude check alone is weak on
+tensors dominated by one large element.
+
+**Always run a control arm.** When a dtype change "diverges", re-run fp32
+against fp32 with a tiny (1e-6) perturbation first. If the control diverges
+comparably, you measured the task's sensitivity, not the dtype. In our case
+bf16 diverged only ~4× more than a perturbation 4000× smaller — i.e. it was not
+amplifying error disproportionately, and single-step gradient cosine
+(min 0.993 / mean 0.9985) passed cleanly. So "bf16 is unsafe" was NOT the right
+read; the trajectory metric was simply the wrong instrument.
+
+One more trap when the head is zero-initialized (common for a final projection):
+an untrained model emits exactly 0, so every parity metric on its output is
+degenerate — cosine returns 0 against a zero vector. Perturb the head before
+measuring, or you'll conclude the port is broken when it hasn't been exercised.
