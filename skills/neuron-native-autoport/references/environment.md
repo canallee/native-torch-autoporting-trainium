@@ -34,6 +34,11 @@ recipe produces exactly these versions, so there is no version gap to worry abou
 
 Toolchain lives in the **`torch-neuron` conda env**: `conda activate torch-neuron`.
 
+> **Version drift note (2026-07-27):** the DLC image has moved on since this table was written — a
+> pull that day reported `torch 2.11.0+cu130` (not `+cpu`), `torch_neuronx 2.11.3.0.1420` (not
+> `.1278`), and `neuronx-cc 2.26.6360.0` (not `2.25.1280.0`). Same overall stack/API surface, but don't
+> assume this exact table — check `torch_neuronx.__version__` / `pip show neuronx-cc` at runtime instead.
+
 ## Ways to run on the device — Beta-3 API (VERIFIED at M1)
 
 ⚠️ **`torch_neuronx.trace` does NOT exist in this Beta-3 stack** — that is the *public-SDK* API the
@@ -74,6 +79,12 @@ The two real paths, both confirmed on-device:
 - Compiler imports as **`neuronxcc`**, not `neuronx_cc` (the pip/package name is `neuronx-cc`).
 - Beta wheels come from the **AWS Beta-3 DLC** (`torch_neuron_eager`, `neuronx_cc_wheels`, `nki_wheels`),
   not a public GitHub clone. Your account must be **whitelisted by the AWS Neuron team** to pull the DLC.
+- **DLC extraction step is now obsolete (confirmed 2026-07-27):** the current DLC image ships the whole
+  native-PyTorch stack pip-installed already (`torch_neuronx` importable straight out of the container,
+  under `/opt/torch-neuronx`). The older `docker create --name tmp $IMAGE && docker cp tmp:/workspace .`
+  wheel-extraction flow fails on this image (`Could not find the file /workspace`) — just
+  `docker run -it --privileged $IMAGE bash` and use the stack directly; `--privileged` is required for
+  Neuron device access.
 - conda env built from **conda-forge** (`--override-channels`); install `pip`/`uv` into it first.
 - The Beta-3 DLC/recipe ships on-instance examples worth mining for API patterns (fp8 probes, GEMM/MLP
   TP-FSDP benchmarks, a `gpt2-train-loop`) — use them to confirm the eager/compile device idioms.
