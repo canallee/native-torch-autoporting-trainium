@@ -57,4 +57,49 @@ against it: make the selector **per-instance** (e.g. `self._use_conv`, or two se
 run the two models in **separate processes**. A suspiciously *perfect* diff (exactly 0) means the gate
 no-op'd — treat 0.000 as a red flag, not a win.
 
+## Two same-shape convolutions over the same input → ONE double-width convolution
+
+Gated architectures (GLU-style, Hyena, gated conv stacks) commonly compute a
+filter branch and a gate branch as separate layers of **identical shape** over
+**identical input**:
+
+```python
+f = self.filter_conv(x)          # Conv1d(C -> C, k, dilation=d)
+g = self.gate_conv(x)            # Conv1d(C -> C, k, dilation=d)  -- same shape!
+out = f * F.silu(g)
+```
+
+That issues two half-width GEMMs where one double-width GEMM does the same work,
+and narrow output channels underutilize the systolic array. Fuse them:
+
+```python
+weight = torch.cat((self.filter_conv.weight, self.gate_conv.weight), dim=0)
+bias   = torch.cat((self.filter_conv.bias,   self.gate_conv.bias),   dim=0)
+fused  = F.conv1d(x, weight, bias, dilation=d, padding=pad)
+f, g   = fused.tensor_split(2, dim=1)
+```
+
+Measured on a 132M-param genomic model, batch 8, bf16, one NeuronCore:
+**+13-17% on the convolutions** (26.0 → ~30 TFLOP/s), uniform across all six
+dilation rates — uniformity is the expected signature of a GEMM-width change, and
+a useful check that the mechanism is what you think. **5.9% end-to-end.**
+
+Three things make this safe and cheap:
+
+- **Fuse functionally, not structurally.** Leave both `Conv1d` modules in place
+  and read their `.weight` in `forward`. Parameters, `state_dict` keys and
+  existing checkpoints are untouched, and any weight parametrization keeps
+  working. Pin the parameter key set in a test so a future refactor that starts
+  registering a fused parameter breaks loudly instead of silently invalidating
+  checkpoints.
+- **It also removes transposes.** The unfused form typically transposes the same
+  input twice and each branch's output separately; the fused form needs one in
+  and one out.
+- **Outputs are bit-exact; gradients are not.** Each output channel's reduction
+  is independent, so concatenating output channels cannot change any dot product.
+  The input gradient DOES change reduction order (one pass over `2C` channels
+  instead of two over `C`), measured at 9.2e-16 relative in float64 — 2-4 ulp.
+  Assert `< 1e-14` on gradients rather than exact equality, and say why in the
+  test, or someone will "fix" it later.
+
 ## Add patterns here as M2/M3 discovers them (name → cause → equivalent op → validation).

@@ -15,6 +15,28 @@
   their constructor (evo2 → bf16-except-poles) — so `from_pretrained(..., dtype=torch.float32)` does NOT
   yield fp32. Apply **`.float()` AFTER construction** (or after `load()`), and verify a param's dtype.
 
+## ⚠️ bf16 is not automatically faster — measure the op, do not assume
+
+`torch.autocast` promotes `layer_norm` to **fp32** for numerical stability (its
+output dtype is `float32` even with bf16 inputs). The obvious inference is that
+this doubles memory traffic on a bandwidth-bound op and forcing bf16 would help.
+
+On Trainium it is the opposite. Measured on a (8, 2548, 512) tensor:
+
+```
+layer_norm fp32 in/out   0.320 ms
+layer_norm bf16 in/out   0.538 ms     <- SLOWER
+layer_norm under autocast 0.492 ms    -> output dtype float32
+```
+
+Leave autocast's promotion alone. bf16's ~2× applies to the matrix engines, not
+to every op, and a normalization kernel can be better optimized for fp32.
+
+(The real cost in that case was layout, not dtype: the norm's input was a
+non-contiguous transposed view and paid 1.59× for strided access. See
+`performance_profiling.md` §6 — and note that fix ALSO evaporated end-to-end
+under `torch.compile`, which had already handled it.)
+
 ## Source triage (R1 / Phase A2)
 - **Pick the pure-PyTorch entry point.** HF `transformers` class or a `trust_remote_code` port over the
   CUDA-native original.
