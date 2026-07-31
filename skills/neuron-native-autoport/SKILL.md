@@ -19,8 +19,10 @@ argument-hint: "targetRepoURLorPath, ModelName (optional), huggingFaceModelID (o
 - **`references/house_rules.md`** — operating principles (verify-on-CPU-first, fp32-by-default, static shapes).
 - **`references/knowledge_base/`** — `loading_and_deps.md` (getting the model to import/load — read when a
   `trust_remote_code` model or version drift blocks you *before* the device), `error_codes.md`,
-  `op_rewrites.md`, `precision_and_triage.md`, `validation_metrics.md`. Consult when a compile fails, and
-  `loading_and_deps.md` when import/load fails.
+  `op_rewrites.md`, `precision_and_triage.md`, `validation_metrics.md`, `performance_profiling.md`.
+  Consult when a compile fails, and `loading_and_deps.md` when import/load fails. Read
+  `performance_profiling.md` BEFORE optimizing anything — async execution, warmup attribution and
+  eager-vs-compiled differences make it easy to measure confidently and be wrong.
 
 Do not stop until Phase B validation passes (>= 0.99 cosine vs the Phase-A oracle) or you have a
 documented blocker.
