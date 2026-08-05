@@ -1,0 +1,7 @@
+# Install into the existing native-PyTorch Neuron environment; do not reinstall torch,
+# torch-neuronx, neuronxcc, or the access-gated AWS stack.
+-r requirements.txt
+datasets==5.0.0
+pyarrow==25.0.0
+zarr==3.2.1
+pytest==9.1.1
