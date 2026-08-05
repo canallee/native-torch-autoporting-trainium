@@ -25,6 +25,30 @@ The phylogeny (pairwise distances, clade clustering, in-clade distances) is bake
 > 240 parameter gradients** match CPU, 0 real disagreements. **No Neuron op patches needed** (one head compat
 > shim + one load-time shim — see VENDORED.md). Real-data variant-effect validation in `example/vep/`.
 
+## Optional production-training optimization profile
+
+The baseline above remains the default and retains released-checkpoint compatibility. This directory
+also contains an opt-in, from-scratch training profile validated on a 25M GPN-Star model with a VGP
+577-way alignment on a full `trn2.48xlarge` (`LNC2`, 64 ranks, BF16). The profile adds static weighted
+loss, cached phylogeny tensors, grouped source pooling, packed row/column projections, structural
+LayerNorm/FIRE/no-decay banks, compiled execution, an all-lane NKI dropout RNG, a single DDP gradient
+bucket, fused AdamW, and host prefetch.
+
+The matched mature rate increased from 0.608668 to 1.178413 updates/s (+93.610%), or 311.638 to
+603.348 examples/s at global batch 512. These are VGP577 measurements on the pinned stack documented
+in `results/PRODUCTION_OPTIMIZATION_RESULTS.md`; they are not a throughput claim for the 18-species
+TAIR10 checkpoint used by the parity notebooks. The structural profile changes parameter storage and
+requires fresh initialization. Do not resume a baseline-layout checkpoint into it.
+
+Reusable implementation and validation live in:
+
+- `src/gpn_star_neuron/fast_rng.py` and `enable_fast_dropout_rng()` — optional LNC1/LNC2 RNG path;
+- `train/train_gpn_star.py` — compiled DDP trainer and explicit optimization switches;
+- `train/run_trainium_training_safe.sh` — one-rank compile gate and bounded/full launch guard;
+- `tests/native/` — CPU numerical, state-layout, trainer, launcher, and optional NKI-simulator gates;
+- `results/PRODUCTION_OPTIMIZATION_RESULTS.md` — complete A/B table, rejected candidates, stack, and
+  measurement boundaries.
+
 ## Use it as a building block
 
 ```python
