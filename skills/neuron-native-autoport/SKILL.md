@@ -19,7 +19,10 @@ argument-hint: "targetRepoURLorPath, ModelName (optional), huggingFaceModelID (o
 - **`references/house_rules.md`** — operating principles (verify-on-CPU-first, fp32-by-default, static shapes).
 - **`references/knowledge_base/`** — `loading_and_deps.md` (getting the model to import/load — read when a
   `trust_remote_code` model or version drift blocks you *before* the device), `error_codes.md`,
-  `op_rewrites.md`, `precision_and_triage.md`, `validation_metrics.md`, `performance_profiling.md`.
+  `op_rewrites.md`, `precision_and_triage.md`, `validation_metrics.md`, `performance_profiling.md`,
+  `production_training_at_scale.md` (read BEFORE any multi-rank / days-long training run — the
+  dispatch-bound cost model, NKI-kernel potholes, DataLoader `--shm-size`, multi-rank-only crash
+  classes, and the deployment-scale validation gate; 20k→142k pos/s campaign, 64 ranks).
   Consult when a compile fails, and `loading_and_deps.md` when import/load fails. Read
   `performance_profiling.md` BEFORE optimizing anything — async execution, warmup attribution and
   eager-vs-compiled differences make it easy to measure confidently and be wrong.
